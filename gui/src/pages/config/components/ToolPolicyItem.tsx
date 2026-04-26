@@ -9,6 +9,7 @@ import { BUILT_IN_GROUP_NAME } from "core/tools/builtIn";
 import { useEffect, useMemo, useState } from "react";
 import { useDispatch } from "react-redux";
 import { Tooltip } from "react-tooltip";
+import ToggleSwitch from "../../../components/gui/Switch";
 import { ToolTip } from "../../../components/gui/Tooltip";
 import {
   Listbox,
@@ -18,7 +19,11 @@ import {
 } from "../../../components/ui";
 import { useFontSize } from "../../../components/ui/font";
 import { useAppSelector } from "../../../redux/hooks";
-import { addTool, setToolPolicy } from "../../../redux/slices/uiSlice";
+import {
+  addTool,
+  setToolAutoAccept,
+  setToolPolicy,
+} from "../../../redux/slices/uiSlice";
 
 interface ToolPolicyItemProps {
   tool: Tool;
@@ -32,6 +37,9 @@ export function ToolPolicyItem(props: ToolPolicyItemProps) {
     (state) => state.ui.toolSettings[props.tool.function.name],
   );
   const [isExpanded, setIsExpanded] = useState(false);
+  const autoAccept = useAppSelector(
+    (state) => state.ui.toolAutoAccept[props.tool.function.name],
+  );
   const mode = useAppSelector((state) => state.session.mode);
 
   useEffect(() => {
@@ -61,6 +69,8 @@ export function ToolPolicyItem(props: ToolPolicyItemProps) {
   if (!policy) {
     return null;
   }
+
+  const autoAcceptDisabled = disabled || policy === "disabled";
   const disabledTooltipId = `disabled-note-${props.tool.group}-${props.tool.displayTitle}-${props.tool.function.name}`;
 
   return (
@@ -177,6 +187,21 @@ export function ToolPolicyItem(props: ToolPolicyItemProps) {
         <span className="text-2xs italic">
           {props.tool.function.description}
         </span>
+
+        <ToggleSwitch
+          text="Auto accept"
+          tooltip="Automatically run this tool even when it would normally require confirmation (still respects Disabled)."
+          disabled={autoAcceptDisabled}
+          isToggled={!!autoAccept}
+          onToggle={() => {
+            dispatch(
+              setToolAutoAccept({
+                toolName: props.tool.function.name,
+                enabled: !autoAccept,
+              }),
+            );
+          }}
+        />
         {parameters ? (
           <>
             <span className="text-2xs font-bold">Arguments:</span>

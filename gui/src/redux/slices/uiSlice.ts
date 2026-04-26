@@ -13,6 +13,7 @@ export type RulePolicy = "on" | "off";
 export type ToolGroupPolicy = "include" | "exclude";
 
 export type ToolPolicies = { [toolName: string]: ToolPolicy };
+export type ToolAutoAcceptSettings = { [toolName: string]: boolean };
 export type RulePolicies = { [ruleName: string]: RulePolicy };
 export type ToolGroupPolicies = { [toolGroupName: string]: ToolGroupPolicy };
 export type ReasoningSettings = { [modelTitle: string]: boolean };
@@ -25,6 +26,7 @@ type UIState = {
   hasDismissedExploreDialog: boolean;
   shouldAddFileForEditing: boolean;
   toolSettings: ToolPolicies;
+  toolAutoAccept: ToolAutoAcceptSettings;
   toolGroupSettings: ToolGroupPolicies;
   ruleSettings: RulePolicies;
   reasoningSettings: ReasoningSettings;
@@ -44,6 +46,7 @@ export const DEFAULT_UI_SLICE: UIState = {
   shouldAddFileForEditing: false,
   ttsActive: false,
   toolSettings: {},
+  toolAutoAccept: {},
   toolGroupSettings: {
     [BUILT_IN_GROUP_NAME]: "include",
   },
@@ -78,8 +81,17 @@ export const uiSlice = createSlice({
     },
     // Tools
     addTool: (state, action: PayloadAction<Tool>) => {
-      state.toolSettings[action.payload.function.name] =
-        action.payload.defaultToolPolicy ?? DEFAULT_TOOL_SETTING;
+      const toolName = action.payload.function.name;
+
+      // Don't overwrite existing user settings
+      if (state.toolSettings[toolName] === undefined) {
+        state.toolSettings[toolName] =
+          action.payload.defaultToolPolicy ?? DEFAULT_TOOL_SETTING;
+      }
+
+      if (state.toolAutoAccept[toolName] === undefined) {
+        state.toolAutoAccept[toolName] = false;
+      }
     },
     setToolPolicy: (
       state,
@@ -89,6 +101,15 @@ export const uiSlice = createSlice({
       }>,
     ) => {
       state.toolSettings[action.payload.toolName] = action.payload.policy;
+    },
+    setToolAutoAccept: (
+      state,
+      action: PayloadAction<{
+        toolName: string;
+        enabled: boolean;
+      }>,
+    ) => {
+      state.toolAutoAccept[action.payload.toolName] = action.payload.enabled;
     },
     clearToolPolicy: (state, action: PayloadAction<string>) => {
       delete state.toolSettings[action.payload];
@@ -159,6 +180,7 @@ export const {
   setIsExploreDialogOpen,
   toggleToolSetting,
   setToolPolicy,
+  setToolAutoAccept,
   clearToolPolicy,
   toggleToolGroupSetting,
   addTool,

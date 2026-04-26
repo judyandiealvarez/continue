@@ -3,7 +3,11 @@ import { Tool, ToolCallState } from "core";
 import { IIdeMessenger } from "../../context/IdeMessenger";
 import { isEditTool } from "../../util/toolCallState";
 import { errorToolCall, updateToolCallOutput } from "../slices/sessionSlice";
-import { DEFAULT_TOOL_SETTING, ToolPolicies } from "../slices/uiSlice";
+import {
+  DEFAULT_TOOL_SETTING,
+  type ToolAutoAcceptSettings,
+  ToolPolicies,
+} from "../slices/uiSlice";
 import { AppThunkDispatch } from "../store";
 
 interface EvaluatedPolicy {
@@ -21,6 +25,7 @@ async function evaluateToolPolicy(
   activeTools: Tool[],
   toolCallState: ToolCallState,
   toolPolicies: ToolPolicies,
+  toolAutoAccept: ToolAutoAcceptSettings,
 ): Promise<EvaluatedPolicy> {
   // allow edit tool calls without permission
   if (isEditTool(toolCallState.toolCall.function.name)) {
@@ -51,19 +56,26 @@ async function evaluateToolPolicy(
   const dynamicPolicy = result.content.policy;
   const displayValue = result.content.displayValue;
 
+  let finalPolicy: ToolPolicy = dynamicPolicy;
+
   // Ensure dynamic policy cannot be more lenient than base policy
   // Policy hierarchy (most restrictive to least): disabled > allowedWithPermission > allowedWithoutPermission
   if (basePolicy === "disabled") {
-    return { policy: "disabled", displayValue, toolCallState }; // Cannot override disabled
-  }
-  if (
+    finalPolicy = "disabled"; // Cannot override disabled
+  } else if (
     basePolicy === "allowedWithPermission" &&
     dynamicPolicy === "allowedWithoutPermission"
   ) {
-    return { policy: "allowedWithPermission", displayValue, toolCallState }; // Cannot make more lenient
+    finalPolicy = "allowedWithPermission"; // Cannot make more lenient
   }
 
-  return { policy: dynamicPolicy, displayValue, toolCallState };
+  // User override: if enabled, treat "Ask First" as auto-approved.
+  // This is intentionally more lenient than the base policy.
+  if (toolAutoAccept[toolName] && finalPolicy === "allowedWithPermission") {
+    finalPolicy = "allowedWithoutPermission";
+  }
+
+  return { policy: finalPolicy, displayValue, toolCallState };
 }
 
 /*
@@ -77,6 +89,7 @@ export async function evaluateToolPolicies(
   activeTools: Tool[],
   generatedToolCalls: ToolCallState[],
   toolPolicies: ToolPolicies,
+  toolAutoAccept: ToolAutoAcceptSettings,
 ): Promise<EvaluatedPolicy[]> {
   // Check if ALL tool calls are auto-approved using dynamic evaluation
   const policyResults = await Promise.all(
@@ -86,6 +99,7 @@ export async function evaluateToolPolicies(
         activeTools,
         toolCallState,
         toolPolicies,
+        toolAutoAccept,
       ),
     ),
   );
